@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EliteTV Player</title>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <style>
+        /* Desain Minimalis Chrome Dark */
+        body { background-color: #202124; color: #E8EAED; margin: 0; font-family: sans-serif; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        #video-container { width: 100%; background: #000; box-shadow: 0 4px 10px rgba(0,0,0,0.5); z-index: 10; }
+        video { width: 100%; max-height: 40vh; outline: none; }
+        #header { padding: 15px; font-size: 18px; font-weight: bold; background: #202124; border-bottom: 1px solid #3c4043; }
+        #channel-list { flex: 1; overflow-y: auto; padding: 0; margin: 0; list-style: none; }
+        .channel-item { padding: 15px 20px; border-bottom: 1px solid #3c4043; cursor: pointer; transition: background 0.2s; }
+        .channel-item:hover, .channel-item:focus { background: #3c4043; outline: none; }
+    </style>
+</head>
+<body>
+
+    <div id="video-container">
+        <video id="video" controls autoplay></video>
+    </div>
+    
+    <div id="header">Daftar Channel (EliteTV)</div>
+    
+    <ul id="channel-list">
+        <li style="padding: 20px;">Memuat playlist...</li>
+    </ul>
+
+    <script>
+        // 1. Tangkap link M3U yang dikirim dari aplikasi Sketchware kamu
+        const urlParams = new URLSearchParams(window.location.search);
+        const m3uLink = urlParams.get('m3u') || 'https://iptv-org.github.io/iptv/countries/id.m3u';
+
+        // 2. Baca file M3U dan ubah jadi tombol channel
+        fetch(m3uLink)
+            .then(response => response.text())
+            .then(data => {
+                const lines = data.split('\n');
+                let channels = [];
+                let currentName = 'Channel Unknown';
+
+                for (let line of lines) {
+                    if (line.startsWith('#EXTINF:')) {
+                        // Ambil nama channel setelah koma
+                        currentName = line.split(',')[1] || 'Channel Unknown';
+                    } else if (line.startsWith('http')) {
+                        // Ambil link streaming m3u8/ts
+                        channels.push({ name: currentName.trim(), url: line.trim() });
+                    }
+                }
+
+                // 3. Tampilkan ke layar
+                const listDiv = document.getElementById('channel-list');
+                listDiv.innerHTML = ''; // Hapus teks loading
+                
+                channels.forEach((ch, index) => {
+                    let li = document.createElement('li');
+                    li.className = 'channel-item';
+                    li.innerText = ch.name;
+                    li.tabIndex = index + 1; // Biar bisa difokus pakai D-Pad STB
+                    li.onclick = () => playChannel(ch.url);
+                    // Support klik pakai tombol OK di remote STB
+                    li.addEventListener('keypress', function (e) {
+                        if (e.key === 'Enter') playChannel(ch.url);
+                    });
+                    listDiv.appendChild(li);
+                });
+            })
+            .catch(err => {
+                document.getElementById('channel-list').innerHTML = '<li style="padding:20px; color:red;">Gagal memuat M3U!</li>';
+            });
+
+        // 4. Mesin Pemutar Video (HLS.js)
+        function playChannel(url) {
+            const video = document.getElementById('video');
+            if (Hls.isSupported()) {
+                const hls = new Hls();
+                hls.loadSource(url);
+                hls.attachMedia(video);
+                hls.on(Hls.Events.MANIFEST_PARSED, function() {
+                    video.play();
+                });
+            } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                // Untuk perangkat yang support native HLS
+                video.src = url;
+                video.play();
+            }
+        }
+    </script>
+</body>
+</html>
